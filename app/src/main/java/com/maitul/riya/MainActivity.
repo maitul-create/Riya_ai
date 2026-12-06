@@ -1,0 +1,185 @@
+package com.maitul.riya
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.util.Locale
+
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+
+    private lateinit var status: TextView
+    private lateinit var tts: TextToSpeech
+    private val voiceRequest = 101
+    private val micRequest = 102
+    private var ready = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        tts = TextToSpeech(this, this)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(28, 40, 28, 40)
+        }
+
+        val title = TextView(this).apply {
+            text = "RIYA AI"
+            textSize = 32f
+            gravity = Gravity.CENTER
+        }
+
+        status = TextView(this).apply {
+            text = "Namaste! Main RIYA hoon. Mic dabakar bolo."
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(0, 30, 0, 30)
+        }
+
+        val mic = Button(this).apply {
+            text = "🎙 Bolo RIYA se"
+            setOnClickListener { listen() }
+        }
+
+        layout.addView(title)
+        layout.addView(status)
+        layout.addView(mic)
+
+        setContentView(layout)
+    }
+
+    override fun onInit(result: Int) {
+        if (result == TextToSpeech.SUCCESS) {
+            ready = tts.language(Locale("hi", "IN")) >=
+                TextToSpeech.LANG_AVAILABLE
+        }
+    }
+
+    private fun speak(message: String) {
+        status.text = message
+        if (ready) {
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "riya")
+        }
+    }
+
+    private fun listen() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO), micRequest
+            )
+            return
+        }
+
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE,
+                "hi-IN"
+            )
+            intent.putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "RIYA ko apni command bolo"
+            )
+            startActivityForResult(intent, voiceRequest)
+        } catch (e: Exception) {
+            speak("Voice service abhi available nahi hai.")
+        }
+    }
+
+    override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == voiceRequest && resultCode == RESULT_OK) {
+            val words = data
+                ?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )?.firstOrNull()?.lowercase(Locale.ROOT) ?: return
+
+            runCommand(words)
+        }
+    }
+
+    private fun runCommand(command: String) {
+        when {
+            command.contains("youtube") -> {
+                openApp("com.google.android.youtube", "YouTube")
+            }
+
+            command.contains("whatsapp") -> {
+                openApp("com.whatsapp", "WhatsApp")
+            }
+
+            command.contains("settings") ||
+                command.contains("सेटिंग") -> {
+                startActivity(Intent(
+                    android.provider.Settings.ACTION_SETTINGS
+                ))
+            }
+
+            command.contains("namaste") ||
+                command.contains("नमस्ते") -> {
+                speak("Namaste! Batao, main kya karun?")
+            }
+
+            else -> {
+                speak("Maine suna: $command. Ye command abhi mere paas nahi hai.")
+            }
+        }
+    }
+
+    private fun openApp(packageName: String, appName: String) {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+
+        if (intent != null) {
+            startActivity(intent)
+            speak("$appName khol rahi hoon.")
+        } else {
+            speak("$appName app nahi mili.")
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(
+            requestCode, permissions, grantResults
+        )
+
+        if (requestCode == micRequest &&
+            grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        ) {
+            listen()
+        } else if (requestCode == micRequest) {
+            speak("Voice use karne ke liye microphone permission chahiye.")
+        }
+    }
+
+    override fun onDestroy() {
+        if (::tts.isInitialized) {
+            tts.stop()
+            tts.shutdown()
+        }
+        super.onDestroy()
+    }
+}
